@@ -18,3 +18,9 @@ KO_DOCKER_REPO=quay.io/kubescape ko apply -B -f config/
 ```bash
 KO_DOCKER_REPO=kind.local ko apply -f config/
 ```
+
+## DNS load
+
+`dnsRate` sets the number of DNS lookups per second. The lookups cycle through a fixed set of 100 `nip.io` names that
+resolve to `192.0.2.0/24`, a range reserved for documentation. The names repeat on purpose: if the cluster reports to a
+backend that checks the reputation of each new domain, random names would use up its lookup quota.
