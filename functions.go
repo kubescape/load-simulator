@@ -3,11 +3,13 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,18 +28,28 @@ func httpServer() {
 	}
 }
 
+// dnsNameCount is the size of the fixed set of names that dnsFunc looks up.
+const dnsNameCount = 100
+
+var dnsLookups atomic.Uint64
+
+// dnsHostname returns the name for the n-th lookup. The names repeat, so a
+// consumer that checks the reputation of each new domain pays for a small fixed
+// set and not for every lookup. nip.io maps the hex label to an IPv4 address, and
+// c00002xx is 192.0.2.0/24, which is reserved for documentation (RFC 5737).
+func dnsHostname(n uint64) string {
+	return fmt.Sprintf("c00002%02x.nip.io", n%dnsNameCount)
+}
+
 func dnsFunc() {
-	// Generate a unique subdomain to ensure no caching
-	// This forces a fresh DNS lookup every time
-	uniqueID := uuid.New().String()[:8] // Use first 8 chars of UUID
-	hostname := uniqueID + ".nip.io"
+	hostname := dnsHostname(dnsLookups.Add(1) - 1)
 
 	// Create a custom resolver with no caching
 	resolver := &net.Resolver{
 		PreferGo: true, // Use Go's DNS resolver instead of system resolver
 	}
 
-	// Perform DNS lookup with unique hostname
+	// Go's resolver keeps no cache, so each call sends a DNS query
 	_, err := resolver.LookupHost(context.Background(), hostname)
 	if err != nil {
 		log.Println("Error performing DNS lookup for", hostname, ":", err)
